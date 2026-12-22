@@ -1,7 +1,8 @@
-// 程序化头部：用 SDF 平滑组合雕出颅骨、额、颧、颊、下颌、鼻、唇、耳与眼睑，
-// 径向投影成网格；眼睑闭合、鼓腮做成变形目标。皮肤颜色、眉、唇色、皱纹、胡茬等按三维位置逐像素绘制。
+// 程序化头部：女乐师使用连续截面与动态眼睑，其余角色使用 SDF 和变形目标。
+// 两种曲面共享头皮采样、世界坐标注视和眨眼时序。
 import * as THREE from 'three';
-import { SDF, prim, radialParam, traceRadii, radialGeometry, sampleR, Noise3 } from './sdf.js';
+import { SDF, prim, radialParam, traceRadii, radialGeometry, sampleR, Noise3, curveY } from './sdf.js';
+import { portrait } from './Portrait.js';
 
 const NU = 288;
 const NV = 176;
@@ -29,27 +30,6 @@ export const FACE_DEFAULTS = {
   ear: { c: [0.0705, -0.01, -0.014], h: 0.029, w: 0.016, t: 0.0055, yaw: 0.28 },
   puff: null, // 鼓腮（唢呐）
 };
-
-// 按 y 降序排列的控制点做 Catmull-Rom 插值
-function curveY(pts) {
-  const n = pts.length;
-  return (y) => {
-    if (y >= pts[0][0]) return pts[0][1];
-    if (y <= pts[n - 1][0]) return pts[n - 1][1];
-    let i = 0;
-    while (i < n - 2 && y < pts[i + 1][0]) i++;
-    const p0 = pts[Math.max(0, i - 1)];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[Math.min(n - 1, i + 2)];
-    const t = (p1[0] - y) / (p1[0] - p2[0]);
-    const m1 = ((p2[1] - p0[1]) / (p0[0] - p2[0] || 1)) * (p1[0] - p2[0]);
-    const m2 = ((p3[1] - p1[1]) / (p1[0] - p3[0] || 1)) * (p1[0] - p2[0]);
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
-  };
-}
 
 // 面具：高度场 z < zm(x, y) 与包围椭球之交
 function faceMask(P) {
@@ -570,6 +550,29 @@ export class Head {
     const P = this.P;
     this.group = new THREE.Group();
     this.group.name = 'head';
+    this.morphIndex = {};
+    if (P.portrait) {
+      const model = portrait(P, look, HEAD_GRID);
+      this.R = model.R;
+      this.param = model.param;
+      this.mesh = model.mesh;
+      this.material = this.mesh.material;
+      this.group.add(this.mesh);
+      this.poseEyes = model.poseEyes;
+      this.fixation = new THREE.Vector2();
+      this.fixationT = 0.6 + Math.random();
+    } else {
+      this.#sculpt(P, look);
+      this.#eyes();
+    }
+    this.blinkT = 2 + Math.random() * 3;
+    this.blinkPhase = -1;
+    this.blinkRest = look.blinkRest ?? 0;
+    this.gaze = new THREE.Vector2(0, 0);
+    this.gazeTarget = new THREE.Vector2(0, 0);
+  }
+
+  #sculpt(P, look) {
     // 行加密：眼（极角约 1.35–1.55）与口唇（约 2.05–2.3）
     const param = radialParam(0.42, [[1.3, 1.62, 1.4], [1.95, 2.35, 2.2]]);
     this.param = param;
@@ -578,7 +581,6 @@ export class Head {
     this.R = R0;
     const geo = radialGeometry(R0, param, NU, NV, CENTER);
     const morphs = [];
-    this.morphIndex = {};
     const eyeDir = new THREE.Vector3(P.eye.c[0], P.eye.c[1] - CENTER[1], P.eye.c[2]).normalize();
     const addMorph = (name, sdf, filter) => {
       const R1 = traceRadii(sdf, param, NU, NV, CENTER, RMAX, filter, R0);
@@ -622,12 +624,6 @@ export class Head {
     this.mesh.receiveShadow = true;
     if (morphs.length) this.mesh.morphTargetInfluences = morphs.map(() => 0);
     this.group.add(this.mesh);
-    this.#eyes();
-    this.blinkT = 2 + Math.random() * 3;
-    this.blinkPhase = -1;
-    this.blinkRest = look.blinkRest ?? 0;
-    this.gaze = new THREE.Vector2(0, 0);
-    this.gazeTarget = new THREE.Vector2(0, 0);
   }
 
   #eyes() {
@@ -709,7 +705,11 @@ export class Head {
     const e = this.P.eye;
     l.y -= e.c[1];
     l.z -= e.c[2];
-    this.setGaze(Math.atan2(l.x, l.z), Math.atan2(l.y, Math.hypot(l.x, l.z)));
+    const yaw = Math.atan2(l.x, l.z);
+    const pitch = Math.atan2(l.y, Math.hypot(l.x, l.z));
+    // 弦和手指经常落在视野边缘，渐进限幅让眼珠仍能跟随指位变化。
+    if (this.poseEyes) this.setGaze(0.45 * Math.tanh(yaw / 0.66), 0.4 * Math.tanh(pitch / 0.45));
+    else this.setGaze(yaw, pitch);
   }
 
   setPuff(v) {
@@ -720,23 +720,40 @@ export class Head {
   update(dt) {
     // 眨眼：随机间隔，闭合 70 ms、张开 120 ms
     let b = this.blinkRest;
-    if (this.morphIndex.blink !== undefined) {
+    if (this.look.blink && !this.look.closed) {
       this.blinkT -= dt;
       if (this.blinkT <= 0 && this.blinkPhase < 0) this.blinkPhase = 0;
       if (this.blinkPhase >= 0) {
         this.blinkPhase += dt;
         const p = this.blinkPhase;
         const k = p < 0.07 ? p / 0.07 : Math.max(0, 1 - (p - 0.07) / 0.12);
-        b = Math.max(b, k);
-        if (p > 0.19) {
+        if (this.poseEyes) {
+          // 上睑快速落下，短暂停留，再缓缓打开。
+          const close = THREE.MathUtils.smoothstep(p, 0, 0.066);
+          const open = THREE.MathUtils.smoothstep(p, 0.104, 0.244);
+          b += (1 - b) * (close - open);
+        } else b = Math.max(b, k);
+        if (p > (this.poseEyes ? 0.244 : 0.19)) {
           this.blinkPhase = -1;
           this.blinkT = 1.8 + Math.random() * 4.5;
           if (Math.random() < 0.15) this.blinkT = 0.25; // 偶尔连眨
         }
       }
-      this.mesh.morphTargetInfluences[this.morphIndex.blink] = b;
+      if (this.morphIndex.blink !== undefined) this.mesh.morphTargetInfluences[this.morphIndex.blink] = b;
     }
     const k = 1 - Math.exp(-dt * 14);
+    if (this.poseEyes) {
+      // 两眼同步在落指点周围短暂换焦，注视期间保持稳定。
+      this.fixationT -= dt;
+      if (this.fixationT <= 0) {
+        this.fixationT = 0.55 + Math.random() * 1.65;
+        this.fixation.set((Math.random() - 0.5) * 0.115, (Math.random() - 0.5) * 0.055);
+      }
+      this.gaze.x += (this.gazeTarget.x + this.fixation.x - this.gaze.x) * k;
+      this.gaze.y += (this.gazeTarget.y + this.fixation.y - this.gaze.y) * k;
+      this.poseEyes(this.gaze.x, this.gaze.y, b);
+      return;
+    }
     this.gaze.lerp(this.gazeTarget, k);
     for (const ey of this.eyes) {
       ey.pivot.rotation.set(-this.gaze.y, this.gaze.x, 0, 'YXZ');

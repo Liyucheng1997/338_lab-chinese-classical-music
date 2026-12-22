@@ -33,12 +33,45 @@ export function surfacePoint(head, dir, lift = 0) {
   return new THREE.Vector3(CENTER[0], CENTER[1], CENTER[2]).addScaledVector(d, r);
 }
 
+// 近景的额角留一层发根阴影，鬓边用逐渐收尖的细发衔接脸颊。
+function temples(head, group, line, material, length) {
+  const geo = head.mesh.geometry;
+  const pos = geo.attributes.position;
+  const colors = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const gap = line(Math.atan2(x, z)) - y;
+    const shade = sstep(0.009, -0.002, gap);
+    colors.setXYZ(i, 1 - 0.83 * shade, 1 - 0.87 * shade, 1 - 0.9 * shade);
+  }
+  geo.setAttribute('color', colors);
+  head.material.vertexColors = true;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const strand = [];
+      const end = length * (1 - 0.11 * i + 0.04 * side);
+      for (let j = 0; j <= 10; j++) {
+        const t = j / 10;
+        const a = 0.8 + 0.09 * i + 0.32 * t + 0.07 * Math.sin(t * Math.PI * 1.7 + i);
+        const dir = new THREE.Vector3(side * Math.sin(a), 0.81 - end * t + 0.34 * (1 - t) ** 5, Math.cos(a));
+        const pt = surfacePoint(head, dir, 0.001 + 0.005 * t + 0.002 * Math.sin(t * Math.PI));
+        strand.push(pt);
+      }
+      const lock = hairTube(new THREE.CatmullRomCurve3(strand), {
+        r: t => [0.0022, 0.00085, 0.0034][i] * (1 - t ** 1.4) + 0.00006,
+        up: new THREE.Vector3(side, 0, 0.45), flat: 0.43, seg: 30, radial: 8,
+      });
+      group.add(new THREE.Mesh(lock, material));
+    }
+  }
+}
+
 // ───────────────────────────── 少女 ─────────────────────────────
 
 export function girlHair(head, { color = '#1a110d', tip = '#3a261c' } = {}) {
   const g = new THREE.Group();
   g.name = 'girlHair';
-  const line = hairlineFn([[0, 0.069], [0.4, 0.062], [0.72, 0.048], [0.92, 0.026], [1.08, 0.004], [1.3, -0.006], [1.6, -0.026], [2.0, -0.052], [2.6, -0.07], [3.15, -0.076]]);
+  const line = hairlineFn([[0, 0.061], [0.21, 0.064], [0.47, 0.058], [0.72, 0.047], [0.92, 0.025], [1.08, 0.004], [1.3, -0.006], [1.6, -0.026], [2.0, -0.052], [2.6, -0.07], [3.15, -0.076]]);
   const cap = hairCap(head, {
     mask: (x, y, z, th) => sstep(line(th) - 0.004, line(th) + 0.003, y),
     thick: (x, y, z, th) => {
@@ -107,13 +140,7 @@ export function girlHair(head, { color = '#1a110d', tip = '#3a261c' } = {}) {
   g.userData.ribbonMat = ribbonMat;
   g.userData.loops = loops;
 
-  // 鬓发：鬓角垂下的细发
-  for (const s of [1, -1]) {
-    const p0 = surfacePoint(head, new THREE.Vector3(1.1 * s, 0.3, 0.25), 0.003);
-    const pts = [p0, p0.clone().add(new THREE.Vector3(0.004 * s, -0.022, 0.002)), p0.clone().add(new THREE.Vector3(0.008 * s, -0.048, 0.0)), p0.clone().add(new THREE.Vector3(0.007 * s, -0.066, -0.003))];
-    const wisp = new THREE.Mesh(ribbonStrip(pts, { w: (t) => 0.006 * (1 - 0.6 * t), normal: new THREE.Vector3(s, 0, 0.2), seg: 16 }), hmTip);
-    g.add(wisp);
-  }
+  temples(head, g, line, hm, 1.52);
 
   // 步摇：金簪斜插髻侧，花头下垂三串珠
   const gold = new THREE.MeshStandardMaterial({ color: 0xe0b060, metalness: 1, roughness: 0.25 });
@@ -231,7 +258,7 @@ export function swingDangles(dangles, dt, excite) {
 export function pipaHair(head, { color = '#140d0a', tip = '#2e2019' } = {}) {
   const g = new THREE.Group();
   g.name = 'pipaHair';
-  const line = hairlineFn([[0, 0.074], [0.4, 0.067], [0.72, 0.052], [0.92, 0.03], [1.08, 0.008], [1.3, -0.006], [1.6, -0.028], [2.0, -0.054], [2.6, -0.072], [3.15, -0.078]]);
+  const line = hairlineFn([[0, 0.068], [0.32, 0.065], [0.61, 0.054], [0.82, 0.037], [0.98, 0.022], [1.08, 0.008], [1.3, -0.006], [1.6, -0.028], [2.0, -0.054], [2.6, -0.072], [3.15, -0.078]]);
   const cap = hairCap(head, {
     mask: (x, y, z, th) => sstep(line(th) - 0.004, line(th) + 0.003, y),
     thick: (x, y, z, th) => {
@@ -245,6 +272,7 @@ export function pipaHair(head, { color = '#140d0a', tip = '#2e2019' } = {}) {
   g.add(cap);
   const strand = strandTexture(color, { tip, lines: 60, seed: 7 });
   const hm = hairMaterial(strand);
+  temples(head, g, line, hm, 1.27);
   // 低髻：颈后盘成扁圆发髻
   const axis = new THREE.Vector3(0, -0.2, -1).normalize();
   const base = surfacePoint(head, new THREE.Vector3(0, -0.28, -1), 0.003);

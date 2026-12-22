@@ -1,4 +1,4 @@
-// 三位乐师的面部参数（覆盖 FACE_DEFAULTS）与肤色、眉眼、胡须等外观
+// 四位乐师的面部参数（覆盖 FACE_DEFAULTS）与肤色、眉眼、胡须等外观
 const MALE_PROFILE = [[0.105, 0.032], [0.085, 0.06], [0.06, 0.077], [0.035, 0.084], [0.02, 0.0875], [0.006, 0.0805], [-0.015, 0.0805],
   [-0.04, 0.0835], [-0.057, 0.085], [-0.072, 0.0828], [-0.084, 0.081], [-0.096, 0.0772], [-0.108, 0.0835], [-0.118, 0.0795],
   [-0.126, 0.065], [-0.131, 0.038], [-0.133, 0.0]];
@@ -7,37 +7,29 @@ export const HEAD_PRESETS = {
   // 古典少女：鹅蛋脸、丹凤眼微垂视、樱唇、眉心花钿
   girl: {
     face: {
-      eye: { c: [0.0318, 0.002, 0.0605], R: 0.0122, up: 0.28, lo: -0.34, tilt: 0.12, hw: 1.12 },
-      lips: { y: -0.067, w: 0.0148, up: 0.0042, lo: 0.0048, pout: 0.0036 },
-      nose: { tipR: 0.0068, alaX: 0.0088, alaR: 0.005, rootR: 0.0041, tip: [0, -0.033, 0.0975] },
-      brow: { r: [0.022, 0.006, 0.009] },
-      cheek: { c: [0.034, -0.047, 0.05], r: [0.024, 0.026, 0.023], k: 0.022 },
-      cheekbone: { c: [0.045, -0.014, 0.045], r: [0.02, 0.012, 0.018] },
-      orbit: { c: [0.031, 0.001, 0.074], r: [0.0175, 0.0125, 0.008], k: 0.006 },
+      portrait: { taper: 0, eyeWidth: 31, rise: 1.8, aperture: 10, smile: 1.9 },
+      eye: { c: [0.031, 0, 0.065] },
+      lips: { y: -0.062, w: 0.0185 },
+      nose: { tip: [0, -0.034, 0.099] },
     },
     look: {
-      skin: '#ecc7ae', lip: '#c2303f', lipCenter: 0.3, blush: '#e57f84', brow: '#2a1b15', iris: '#2b180e', sheen: 0xffb4a4,
-      browX0: 0.011, browLen: 0.043, browY: 0.0215, browArch: 0.0045, browDrop: 0.0035, browW: 0.003, browAmt: 0.92,
-      blink: true, lashes: true, lashLen: 0.0066, liner: 0.08, linerAmt: 0.75, crease: 0.13, huadian: true,
-      cheekBlush: 0.34, lidRed: 0.35, lipGloss: 0.42, underEye: 0.05, pores: 0.6, seed: 11,
+      skin: '#ecc6bf', lip: '#b0203c', blush: '#e85671', brow: '#361f2b', iris: '#754032',
+      browX0: 0.012, browLen: 0.042, browY: 0.020, browArch: 0.0038, browW: 0.0026,
+      blink: true, huadian: true, cheekBlush: 0.28, seed: 11,
     },
   },
   // 琵琶女：瓜子脸、柳叶眉、杏眼低垂看琴、淡色唇
   pipa: {
     face: {
-      eye: { c: [0.0315, 0.002, 0.0602], R: 0.0121, up: 0.24, lo: -0.33, tilt: 0.06, hw: 1.1 },
-      lips: { y: -0.068, w: 0.0158, up: 0.0038, lo: 0.0046, pout: 0.0032 },
-      nose: { tipR: 0.007, alaX: 0.0092, alaR: 0.0052, rootR: 0.0043, tip: [0, -0.034, 0.0978] },
-      brow: { r: [0.022, 0.006, 0.009] },
-      cheek: { c: [0.034, -0.048, 0.048], r: [0.022, 0.024, 0.021], k: 0.02 },
-      cheekbone: { c: [0.045, -0.013, 0.046], r: [0.021, 0.012, 0.018] },
-      orbit: { c: [0.031, 0.001, 0.074], r: [0.0175, 0.0125, 0.008], k: 0.006 },
+      portrait: { taper: 3.2, eyeWidth: 30, rise: 1, aperture: 11.2, smile: 1.4 },
+      eye: { c: [0.0305, -0.001, 0.065] },
+      lips: { y: -0.064, w: 0.0195 },
+      nose: { tip: [0, -0.036, 0.101] },
     },
     look: {
-      skin: '#e8c2a6', lip: '#b8404a', lipCenter: 0.2, blush: '#dc8a86', brow: '#231712', iris: '#26160d', sheen: 0xffb09c,
-      browX0: 0.01, browLen: 0.046, browY: 0.021, browArch: 0.0035, browDrop: 0.004, browW: 0.0026, browAmt: 0.9,
-      blink: true, lashes: true, lashLen: 0.006, liner: 0.1, linerAmt: 0.7, crease: 0.14, huadian: false,
-      cheekBlush: 0.26, lidRed: 0.22, lipGloss: 0.38, underEye: 0.06, pores: 0.7, seed: 53, blinkRest: 0.08,
+      skin: '#e9c2b6', lip: '#b64156', blush: '#db6871', brow: '#30202a', iris: '#633931',
+      browX0: 0.011, browLen: 0.043, browY: 0.0205, browArch: 0.0032, browW: 0.0023,
+      blink: true, blinkRest: 0.06, cheekBlush: 0.27, seed: 53,
     },
   },
   // 盲眼老琴师：颧骨突出、两颊凹陷、眼睑闭合、灰白胡茬与皱纹

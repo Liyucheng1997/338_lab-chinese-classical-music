@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Figure, armLayers } from './Figure.js';
 import { Head } from './Head.js';
+import { SilkVeil } from './SilkVeil.js';
 import { HEAD_PRESETS } from './presets.js';
 import { girlHair, girlLongHair, swingDangles, oldmanHair, suonaHair, surfacePoint } from './hairstyles.js';
 import { hairTube, ribbonStrip } from './Hair.js';
@@ -307,6 +308,8 @@ export class GuzhengGirl extends Figure {
     const hair = girlHair(this.head);
     this.head.group.add(hair);
     this.hair = hair;
+    this.veil = new SilkVeil();
+    this.head.group.add(this.veil);
     // 耳坠：金钩与珍珠
     const ear = this.head.P.ear;
     this.earrings = [];
@@ -417,6 +420,7 @@ export class GuzhengGirl extends Figure {
     this.head.lookAtWorld(target);
     this.head.update(dt);
     const w = this.motion.update(this.head.group, dt);
+    this.veil.update(dt, t, w);
     const ex = { x: -w.z * dt * 2 + Math.sin(t * 1.1) * 0.0004, y: w.x * dt * 2 };
     swingDangles(this.hair.userData.dangles, dt, ex);
     swingDangles(this.earrings, dt, ex);

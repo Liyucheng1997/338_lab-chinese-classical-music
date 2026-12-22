@@ -85,6 +85,9 @@ guzheng.group.rotation.y = Math.PI; // 演奏者坐在琴后、面向听众
 progress(0.66, '少女梳妆……');
 await nextFrame();
 const girl = new GuzhengGirl(guzheng, handMats.guzheng);
+const veil = $('veil');
+girl.veil.visible = veil.checked;
+veil.addEventListener('change', () => { girl.veil.visible = veil.checked; });
 progress(0.72, '上弦、穿弓……');
 await nextFrame();
 const erhu = new Erhu(stage.scene, tex, handMats.erhu, effects, { hand: { forearm: false }, seat: false });

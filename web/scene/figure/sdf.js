@@ -336,3 +336,24 @@ export class Noise3 {
     return s;
   }
 }
+
+// 按 y 降序排列的控制点做 Catmull-Rom 插值
+export function curveY(pts) {
+  const n = pts.length;
+  return (y) => {
+    if (y >= pts[0][0]) return pts[0][1];
+    if (y <= pts[n - 1][0]) return pts[n - 1][1];
+    let i = 0;
+    while (i < n - 2 && y < pts[i + 1][0]) i++;
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(n - 1, i + 2)];
+    const t = (p1[0] - y) / (p1[0] - p2[0]);
+    const m1 = ((p2[1] - p0[1]) / (p0[0] - p2[0] || 1)) * (p1[0] - p2[0]);
+    const m2 = ((p3[1] - p1[1]) / (p1[0] - p3[0] || 1)) * (p1[0] - p2[0]);
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
+  };
+}
