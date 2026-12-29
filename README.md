@@ -4,7 +4,7 @@
 
 **在线体验：** https://liyucheng1997.github.io/338_lab-chinese-classical-music/ （建议电脑端 Chrome / Edge，佩戴耳机）
 
-版本 1.2（新增琵琶与琵琶女、依据演奏录像扒谱的《十面埋伏》，并按录像重制《百鸟朝凤》）。推送到 `main` 后由 GitHub Actions 运行 `npm run build`（`tools/build-pages.js` 生成 `dist/`）并发布到 GitHub Pages。
+版本 1.3（新增 AI 作曲与赏析：写下一件事，Claude 为四件乐器之一写成独奏曲，由乐师当场演奏，赏析随段落翻页；附四首示范曲）。推送到 `main` 后由 GitHub Actions 运行 `npm run build`（`tools/build-pages.js` 生成 `dist/`）并发布到 GitHub Pages。
 
 ## 启动
 
@@ -18,6 +18,19 @@ npm start
 浏览器打开 <http://localhost:8080>，点击「入席聆听」。保持终端运行，按 Ctrl+C 停止服务；端口被占用时运行 `npm start -- 8081`。
 
 请通过本地服务器打开，不要直接双击 HTML：ES 模块、Worker 与 AudioWorklet 需要 HTTP 环境。建议电脑端 Chrome / Edge 并佩戴耳机。进入后四首曲子会在后台依次合成（每首约十几到三十几秒，视设备而定），曲目卡片上显示进度；点选的曲目优先合成。
+
+## 请 Claude 作曲与赏析
+
+- **作一曲**：点曲目面板上的「请 Claude 作一曲」，写下一件事、一个画面或一句诗，选定乐器或让 Claude 挑。简谱会在信笺上一小节一小节长出来，写作时可以先去听别的曲子。写完自动合成，由对应的乐师演奏，并附节目单（写给你的话、三条听法、完整简谱）。
+- **赏析**：左侧赏析卡随演奏翻到正在响的那一段，点上方的分段线可跳转。Claude 写的曲子自带赏析；四首名曲点「请 Claude 讲讲这首」，读完整份谱后写出，存在本机，不重复花钱。底部「赏析」按钮可收起。
+- **改一改**：在节目单里说想怎么改，Claude 会写成新的一首，旧的保留。还可以看谱、导出简谱、删除。
+- **示范曲**：四件乐器各一首，《一瓢檐影》《半灯夜归》《出来倒水》《搁笔见雪》，由 Claude 按同一份提示词写成，不需要密钥就能听。
+
+作曲和赏析从浏览器直接调用 Claude API（Claude Opus 5.6，官方 `@anthropic-ai/sdk` 经 CDN 加载，需联网），没有中间服务器，GitHub Pages 上也能用。密钥由使用者自己填写，只存在本机浏览器里；在 [Claude Console](https://platform.claude.com/settings/keys) 创建，建议设消费上限。API 按用量计费，节目单上会显示每次的花费。写的话和谱子会随请求发给 Anthropic，保留 30 天。
+
+曲子和赏析存在这个浏览器里，清除网站数据会一并删掉；「我的曲子」下面可以备份成文件再恢复。
+
+**怎样保证写出来的能演奏**：Claude 用项目原有的文字简谱逐小节写，提示词按乐器说明音域、可用的调和指法。`src/score/bars.js` 检查每小节的拍数、音域、和音与记号；错三处以上就列出来请它改一次，剩下的零星错误就地修补，再交给与名曲相同的编译、合成和动画流程。
 
 ## 三维模型
 
@@ -103,7 +116,8 @@ python tools/transcribe/evaluate.py shimian   # 与原录音比较
 ## 验证与离线导出
 
 ```powershell
-npm test                         # 7 项运行时回归 + 33 项 DSP/乐谱/整曲音频检查
+npm test                         # 7 项运行时回归 + 15 项 AI 作曲/赏析 + 59 项 DSP/乐谱/整曲音频检查
+npm run test:ai                  # 只查 AI 部分：校验、修补、转谱、提示词、备份（不联网）
 npm run test:runtime              # 实时止音、换弦、力度、WAV 和静态服务回归
 npm run render                   # 四首完整 WAV + output/report.json
 npm run tune                     # 四首曲目音准报告
@@ -133,10 +147,17 @@ web/scene/          三维场景
   VibString.js      可振动 / 可按压的弦与振动残影
   Effects.js        声波环、光尘
   textures.js       程序化纹理（木纹、古筝面板、蟒皮、黄铜、漆器、山水、地毯……）
+web/aiPanel.js      作曲信笺、节目单、赏析卡、密钥与备份
+web/ai/             claude.js 调用 API；compose.js 作曲提示词与改错；guide.js 赏析
+web/records.js      我的曲子与赏析（存在浏览器里）
+web/jianpuView.js   文字简谱排成谱面
 web/worker.js       后台整曲合成
 web/worklet.js      实时演奏引擎（AudioWorklet）
 src/dsp/            四种乐器（pipa.js：四弦波导、按品、绞弦撞击、箱体模态）、延迟线、滤波器、调律、混响和限幅
 src/score/          文字简谱解析器及四首曲谱（shimian.js、bainiao.js 由扒谱流水线生成）
+  bars.js           逐小节校验与修补，各乐器的音域、调与记号
+  work.js           AI 作品（JSON）转文字简谱与曲目，小节号换算成秒
+  originals.js      四首示范曲（tools/build-originals.js 生成）
 src/perform/        简谱事件到滑音、揉弦、摇指、花舌、轮指、扫拂、推拉等演奏参数（同时输出供动画使用的演奏数据）
 src/render.js       浏览器 / Node 共用的整曲渲染管线
 src/analysis/       基频检测与逐音验证

@@ -1,14 +1,15 @@
 {
   "name": "sizhu-3d-chinese-classical-music",
-  "version": "1.2.0",
-  "description": "丝竹三韵 · Three.js 三维古筝、二胡、唢呐、琵琶，由物理建模合成的声音驱动演奏",
+  "version": "1.3.0",
+  "description": "丝竹三韵 · Three.js 三维古筝、二胡、唢呐、琵琶，由物理建模合成的声音驱动演奏；可请 Claude 作曲并逐段赏析",
   "type": "module",
   "private": true,
   "scripts": {
     "start": "node tools/serve.js",
     "build": "node tools/build-pages.js",
     "render": "node tools/render-all.js",
-    "test": "node --test tools/test-runtime.js && node tools/test-all.js",
+    "test": "node --test tools/test-runtime.js tools/test-ai.js && node tools/test-all.js",
+    "test:ai": "node --test tools/test-ai.js",
     "test:runtime": "node --test tools/test-runtime.js",
     "tune": "node tools/tuning-report.js"
   },

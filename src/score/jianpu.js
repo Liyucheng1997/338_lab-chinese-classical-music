@@ -108,7 +108,7 @@ function tokenize(body) {
 
 /**
  * 编译简谱文本。
- * @returns {{meta, events, tempoMap, warnings, totalBeats, beatToSec}}
+ * @returns {{meta, events, tempoSegs, warnings, totalBeats, barBeats, beatToSec, bpmAt}}
  */
 export function compileJianpu(text, opts = {}) {
   const warnings = [];
@@ -139,6 +139,7 @@ export function compileJianpu(text, opts = {}) {
   let barStart = 0;
   let meterBeats = meta.meter[0] * 4 / meta.meter[1];
   let barIdx = 1;
+  const barBeats = [0]; // 每小节从第几拍开始
   let vel = DYN.mf;
   let velRamp = null; // {from,to,beats,start}
   let slurOpen = false, slurId = 0;
@@ -169,6 +170,7 @@ export function compileJianpu(text, opts = {}) {
         warn(`拍数 ${got.toFixed(3)} ≠ 拍号 ${meterBeats}`);
       }
       barStart = beat; barBreath = 0; barIdx++;
+      barBeats.push(beat);
       continue;
     }
     if (tok === '(') { slurOpen = true; slurId++; continue; }
@@ -272,6 +274,8 @@ export function compileJianpu(text, opts = {}) {
     // 最后一小节不足视为收束，不告警
   }
 
+  if (barBeats.length > 1 && beat - barBeats.at(-1) < 1e-6) barBeats.pop(); // 末尾小节线之后没有内容
+
   // ---- 速度表 ----
   const segs = tempoSegs;
   function bpmAt(b) {
@@ -295,5 +299,5 @@ export function compileJianpu(text, opts = {}) {
     const x = b / step, i = Math.min(nS - 1, Math.max(0, Math.floor(x)));
     return cum[i] + (cum[i + 1] - cum[i]) * (x - i);
   };
-  return { meta, events, tempoSegs: segs, warnings, totalBeats, beatToSec, bpmAt };
+  return { meta, events, tempoSegs: segs, warnings, totalBeats, barBeats, beatToSec, bpmAt };
 }

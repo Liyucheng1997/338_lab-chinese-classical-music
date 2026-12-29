@@ -2,6 +2,9 @@
 // 曲目由 Worker 用物理建模整曲合成，播放时以音频时钟驱动三维演奏动画；亲手演奏走 AudioWorklet 实时引擎。
 import * as THREE from 'three';
 import { PIECES } from '../src/pieces.js';
+import { ORIGINALS } from '../src/score/originals.js';
+import { toPiece } from '../src/score/work.js';
+import { createAiPanel } from './aiPanel.js';
 import { midiName } from '../src/dsp/tuning.js';
 import { encodeWav } from '../src/wav.js';
 import { GUZHENG_MIDI } from '../src/dsp/guzheng.js';
@@ -152,7 +155,8 @@ function collapsePanel() {
 }
 const fitView = () => {
   const panel = $('songs');
-  stage.setViewShift(window.innerWidth > 900 ? Math.round((panel.offsetWidth + 22) / 2) : 0);
+  const guide = $('guide'); // 左侧赏析卡摊开时，画面往中间让
+  stage.setViewShift(window.innerWidth > 900 ? Math.round((panel.offsetWidth + 22 - (guide.offsetWidth ? guide.offsetWidth + 28 : 0)) / 2) : 0);
 };
 fitView();
 window.addEventListener('resize', fitView);
@@ -200,10 +204,22 @@ const send = async (msg) => {
 
 // ───────────────────────────── 曲目渲染队列 ─────────────────────────────
 // 同一时刻只合成一首（整曲 PCM 较大），当前选中的曲目优先，其余在后台依次合成。
-const states = PIECES.map((piece) => ({
-  piece, tuning: 'equal', version: 0, ready: false, buffer: null, notes: [], sections: [], duration: 0, summary: null,
-  source: null, startedAt: 0, pausedAt: 0, prio: 0, waiters: [], progress: 0,
-}));
+// shelf：classic 名曲 / claude 示范 / mine 自己请 Claude 写的；后两种带 raw（作品原文，含赏析）
+const newState = (piece, shelf, extra = {}) => ({
+  piece, shelf, tuning: 'equal', version: 0, ready: false, buffer: null, notes: [], sections: [], duration: 0, summary: null,
+  source: null, startedAt: 0, pausedAt: 0, prio: 0, waiters: [], progress: 0, usedAt: 0, ...extra,
+});
+const states = [
+  ...PIECES.map((piece) => newState(piece, 'classic')),
+  ...ORIGINALS.map((o) => newState(toPiece(o.raw, { id: o.id, composer: 'Claude 作曲' }), 'claude', { raw: o.raw, wish: o.wish })),
+];
+const EMPTY = { ready: false, buffer: null, notes: [], sections: [], summary: null, error: null };
+/** 整曲 PCM 每分钟约 21 MB：示范与自作曲只留最近听过的两首，其余要听时再合成 */
+function trimBuffers() {
+  states.filter((s) => s.ready && s.shelf !== 'classic' && s !== current && s !== playing)
+    .sort((a, b) => b.usedAt - a.usedAt).slice(2)
+    .forEach((s) => { Object.assign(s, EMPTY, { progress: 0 }); updateCard(s); });
+}
 let worker = null;
 let busy = null;
 function getWorker() {
@@ -238,7 +254,7 @@ function pump() {
   busy = { st: next, version: next.version, requestId: ++reqSeq, t0: performance.now() };
   next.progress = 0;
   updateCard(next);
-  getWorker().postMessage({ id: next.piece.id, tuning: next.tuning, requestId: busy.requestId });
+  getWorker().postMessage({ piece: next.piece, tuning: next.tuning, requestId: busy.requestId });
 }
 function finishJob(job, m, err) {
   busy = null;
@@ -262,6 +278,8 @@ function finishJob(job, m, err) {
     st.waiters.splice(0).forEach((w) => w.resolve());
     updateCard(st);
     if (st === current) onCurrentReady();
+    st.usedAt = performance.now();
+    trimBuffers();
   }
   pump();
 }
@@ -293,20 +311,67 @@ function showCaption(song, sec) {
 }
 
 const list = $('song-list');
-for (const st of states) {
+function mountCard(st, first = false) {
   const p = st.piece;
   const card = document.createElement('div');
   card.className = 'song-card';
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
-  card.innerHTML = `<div><span class="glyph">${GLYPH[p.instrument]}</span><span class="t">${p.title}</span><span class="s">${p.instrumentName}</span></div>
-    <div class="d">${p.blurb}</div><div class="m">${p.composer}</div><div class="st"></div><div class="bar"><i></i></div>`;
+  card.innerHTML = `<div><span class="glyph">${GLYPH[p.instrument]}</span><span class="t"></span><span class="s">${p.instrumentName}</span></div>
+    <div class="d"></div><div class="m"></div><div class="st"></div><div class="bar"><i></i></div>`;
+  card.querySelector('.t').textContent = p.title; // 曲名与简介可能出自 AI，只当文字放进去
+  card.querySelector('.d').textContent = p.blurb;
+  card.querySelector('.m').textContent = p.composer;
   card.addEventListener('click', () => selectPiece(st));
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter') selectPiece(st); });
-  list.appendChild(card);
+  if (first) list.prepend(card); else list.append(card);
   st.card = card;
   updateCard(st);
 }
+states.forEach((st) => mountCard(st));
+
+let shelf = 'classic';
+function showShelf(name) {
+  shelf = name;
+  document.querySelectorAll('#shelves button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.shelf === name)));
+  states.forEach((s) => { s.card.hidden = s.shelf !== name; });
+  $('shelf-empty').hidden = name !== 'mine' || states.some((s) => s.shelf === 'mine');
+  $('shelf-tools').hidden = name !== 'mine';
+}
+document.querySelectorAll('#shelves button').forEach((b) => b.addEventListener('click', () => showShelf(b.dataset.shelf)));
+
+function addWork(work) {
+  const date = new Date(work.createdAt).toLocaleDateString('zh-CN');
+  const st = newState(toPiece(work.raw, { id: `work-${work.id}`, composer: `Claude 作曲 · ${date}` }), 'mine', { raw: work.raw, wish: work.wish, work });
+  states.push(st);
+  mountCard(st, true);
+  showShelf('mine');
+  return st;
+}
+function dropWork(st) {
+  if (current === st) {
+    playIntent++;
+    if (playing === st) stopPlayback(st, false);
+    current = null;
+    nowTitle.textContent = '未选曲';
+    timeEl.textContent = '0:00 / 0:00';
+    progressFill.style.width = '0';
+    btnPlay.disabled = btnStop.disabled = $('btn-wav').disabled = true;
+    buildMarks();
+  }
+  st.version++; // 正在合成的结果作废
+  st.waiters = [];
+  states.splice(states.indexOf(st), 1);
+  st.card.remove();
+  showShelf(shelf);
+}
+
+const ai = createAiPanel({
+  current: () => current, time: (st) => pieceTime(st), isPlaying: () => !!playing && playing === current,
+  select: (st) => selectPiece(st), play: () => togglePlay(), seek, addWork, dropWork, layout: () => fitView(),
+});
+ai.works().reverse().forEach(addWork);
+showShelf('classic');
 
 function updateCard(st) {
   const el = st.card.querySelector('.st');
@@ -357,6 +422,7 @@ function onCurrentReady() {
   btnPlay.disabled = false;
   $('btn-wav').disabled = false;
   buildMarks();
+  ai.refresh();
 }
 
 function buildMarks() {
@@ -374,6 +440,7 @@ function buildMarks() {
 function startPlayback(st, offset) {
   if (playing) stopPlayback(playing, true);
   ensureAudio();
+  st.usedAt = performance.now();
   const src = ctx.createBufferSource();
   src.buffer = st.buffer;
   src.connect(master);
@@ -459,7 +526,7 @@ $('tuning').addEventListener('change', (e) => {
   playIntent++;
   if (playing === st) stopPlayback(st, true);
   const keep = st.pausedAt;
-  Object.assign(st, { ready: false, buffer: null, notes: [], sections: [], summary: null, error: null });
+  Object.assign(st, EMPTY);
   st.pausedAt = keep;
   btnPlay.disabled = true;
   $('btn-wav').disabled = true;
@@ -486,6 +553,7 @@ const toggle = (id, fn) => $(id).addEventListener('click', (e) => {
   e.currentTarget.blur();
 });
 toggle('btn-cam', (on) => (cinematic = on));
+toggle('btn-guide', (on) => { $('guide').classList.toggle('off', !on); fitView(); });
 toggle('btn-roll', (on) => $('hud').classList.toggle('hide-roll', !on));
 toggle('btn-quality', (on, el) => {
   el.textContent = on ? '高画质' : '流畅';
@@ -708,6 +776,7 @@ const DEG = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 const keysHeld = new Map();
 const isTyping = (e) => e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select, textarea');
 window.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return; // 信笺、节目单打开时，键盘归它们
   if (e.key === 'Escape') { stopAll(); return; }
   if (!started || isTyping(e)) return;
   if (e.code === 'Space' && !e.repeat && current) {
@@ -838,8 +907,8 @@ $('enter-btn').addEventListener('click', () => {
   $('loader').classList.add('hide');
   started = true;
   flyTo('all', 4.5);
-  // 后台依次合成四首曲子，点选时即可播放
-  states.forEach((st, i) => ensureRendered(st, 1 - i * 0.1).catch(() => {}));
+  // 后台依次合成四首名曲，点选时即可播放；示范与自作曲点到才合成
+  states.filter((st) => st.shelf === 'classic').forEach((st, i) => ensureRendered(st, 1 - i * 0.1).catch(() => {}));
   // 开场：古筝一串刮奏
   const now = audioNow() + 0.9;
   setTimeout(() => {
@@ -908,7 +977,7 @@ function frame() {
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
     off.multiplyScalar(1 + 0.12 * Math.sin(tNow * 0.031));
     off.y += 0.12 * Math.sin(tNow * 0.057 + 1);
-    tmpPos.copy(tmpTarget).add(off);
+    tmpPos.add(tmpTarget); // off 就是 tmpPos
     cam.position.lerp(tmpPos, dt * 0.35);
     controls.target.lerp(tmpTarget, dt * 0.5);
   }
@@ -929,8 +998,10 @@ function frame() {
       }
     }
   } else if (current) {
+    progressFill.style.width = '0';
     timeEl.textContent = `0:00 / --:--`;
   }
+  ai.tick();
   stage.render(tNow);
 }
 frame();

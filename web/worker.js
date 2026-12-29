@@ -1,12 +1,10 @@
 // 渲染 Worker：在后台线程中用同一套物理建模引擎把整首曲子渲染成立体声 PCM。
 import { renderPiece } from '../src/render.js';
-import { PIECES } from '../src/pieces.js';
 import { tuningSummary } from '../src/tuningSummary.js';
 
 self.onmessage = (e) => {
-  const { id, tuning, requestId } = e.data;
+  const { piece, tuning, requestId } = e.data;
   try {
-    const piece = PIECES.find(p => p.id === id);
     const r = renderPiece(piece, {
       tuning, keepDry: true,
       onProgress: (f) => self.postMessage({ type: 'progress', requestId, f }),

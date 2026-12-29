@@ -1,3 +1,5 @@
+/* 楷体、行楷自带的拉丁字母是等宽的，英文与数字改用 Palatino */
+@font-face { font-family: "SzLatin"; src: local("Palatino Linotype"), local("Palatino"), local("Georgia"); unicode-range: U+30-39, U+41-5A, U+61-7A; }
 :root {
   --gold: #d9b26a;
   --gold-bright: #f3d693;
@@ -7,8 +9,8 @@
   --panel: rgba(14, 10, 8, 0.62);
   --text: #eadfc8;
   --text-dim: #a8987c;
-  --font-brush: "STXingkai", "华文行楷", "Xingkai SC", "Ma Shan Zheng", "STKaiti", "KaiTi", "楷体", serif;
-  --font-kai: "KaiTi", "楷体", "STKaiti", "Kaiti SC", serif;
+  --font-brush: "SzLatin", "STXingkai", "华文行楷", "Xingkai SC", "Ma Shan Zheng", "STKaiti", "KaiTi", "楷体", serif;
+  --font-kai: "SzLatin", "KaiTi", "楷体", "STKaiti", "Kaiti SC", serif;
   --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
 }
 
@@ -98,7 +100,7 @@ html, body {
 #songs::before { left: 5px; top: 5px; border-right: none; border-bottom: none; }
 #songs::after { right: 5px; bottom: 5px; border-left: none; border-top: none; }
 #songs.collapsed { width: auto; padding-bottom: 6px; }
-#songs.collapsed .song-card, #songs.collapsed .free-play { display: none; }
+#songs.collapsed > :not(h2) { display: none; }
 #songs h2 { cursor: pointer; }
 #songs h2 {
   margin: 0 0 12px; font-family: var(--font-kai); font-weight: 400; font-size: 18px; letter-spacing: 10px;
@@ -246,4 +248,166 @@ kbd {
   border: 1px solid rgba(217, 178, 106, .35); padding: 0 3px; border-radius: 2px; color: var(--gold-bright);
 }
 
-#songs.collapsed .row { display: none; }
+
+/* ---------- 请 Claude 作曲、曲库分类 ---------- */
+[hidden] { display: none !important; }
+#compose-open {
+  display: block; width: 100%; margin-bottom: 12px; padding: 9px 0; cursor: pointer;
+  font-family: var(--font-kai); font-size: 17px; letter-spacing: 3px; color: #f6e7c4;
+  background: #8e251d; border: 1px solid #b8463a; border-radius: 2px; transition: background .2s;
+}
+#compose-open:hover { background: #a62c22; }
+#compose-open.busy { background: rgba(120, 36, 24, .35); }
+#shelves { display: flex; margin-bottom: 9px; border-bottom: 1px solid rgba(217, 178, 106, .2); }
+#shelves button {
+  flex: 1; padding: 5px 0 7px; cursor: pointer; background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  font-family: var(--font-kai); font-size: 14px; letter-spacing: 1px; white-space: nowrap; color: var(--text-dim);
+}
+#shelves button:hover { color: var(--text); }
+#shelves button[aria-selected=true] { color: var(--gold-bright); border-bottom-color: var(--vermilion); }
+#shelf-empty { font-size: 13px; line-height: 1.8; color: #b7a88b; margin: 6px 2px 12px; }
+#shelf-tools { display: flex; gap: 6px; }
+#shelf-tools .mini { margin: 0; flex: 1; }
+.text-btn {
+  padding: 2px 0; cursor: pointer; background: none; border: none; border-bottom: 1px solid var(--gold-dim);
+  font-family: var(--font-kai); font-size: 15px; letter-spacing: 1px; color: var(--gold-bright);
+}
+.text-btn:hover { border-bottom-color: var(--gold-bright); }
+button.now-title { display: block; max-width: 100%; padding: 0; background: none; border: none; text-align: left; cursor: pointer; }
+
+/* 桌面上只滚动曲目列表，作曲按钮、分类与亲手演奏一直看得见 */
+@media (min-width: 601px) {
+  #songs:not(.collapsed) { display: flex; flex-direction: column; }
+  #songs > * { flex: none; }
+  #songs > #song-list { flex: 0 1 auto; min-height: 120px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(217, 178, 106, .3) transparent; }
+}
+
+/* ---------- 赏析卡 ---------- */
+#guide {
+  position: fixed; left: 28px; top: 112px; width: 300px; z-index: 4; padding: 16px 18px;
+  background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-left: 2px solid var(--vermilion);
+}
+#guide[data-state=none], #guide.off { display: none; }
+#guide > div { display: none; }
+#guide[data-state=ready] .guide-ready, #guide[data-state=ask] .guide-ask-box, #guide[data-state=wait] .guide-wait-box { display: block; }
+#guide-steps { display: flex; gap: 3px; margin-bottom: 14px; }
+#guide-steps button { min-width: 4px; height: 14px; padding: 6px 0; flex-basis: 0; background: none; border: none; cursor: pointer; }
+#guide-steps button::before { content: ""; display: block; height: 2px; background: rgba(217, 178, 106, .22); }
+#guide-steps i { display: block; width: 0; height: 2px; margin-top: -2px; background: var(--gold-bright); }
+#guide-steps button:hover::before { background: rgba(217, 178, 106, .5); }
+#guide-body { min-height: 150px; transition: opacity .25s; }
+#guide-body.turning { opacity: 0; }
+#guide h2 { margin: 0 0 8px; font-family: var(--font-brush); font-weight: 400; font-size: 27px; line-height: 1.25; letter-spacing: 2px; color: var(--gold-bright); }
+#guide p { margin: 0; font-size: 15px; line-height: 1.85; color: var(--text); }
+.guide-ask-box p { margin-top: 8px !important; font-size: 13px !important; color: var(--text-dim) !important; }
+.guide-wait-box .text-btn { margin-top: 8px; }
+
+/* ---------- 信笺、节目单：朱丝栏笺纸 ---------- */
+dialog.paper {
+  --ink: #2b211a; --ink-dim: #75614c; --rule: rgba(163, 39, 31, .3); --seal: #a3271f;
+  width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 34px 40px 28px;
+  color: var(--ink); background: #efe5cf; border: none; border-radius: 2px; user-select: text;
+  outline: 1px solid var(--rule); outline-offset: -12px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6);
+}
+dialog.paper.narrow { width: min(460px, calc(100vw - 32px)); }
+dialog.paper::backdrop { background: rgba(5, 3, 2, .55); }
+dialog.paper[open] { animation: unfold .35s ease-out; }
+@keyframes unfold { from { opacity: 0; transform: translateY(14px); } }
+.paper h2 { margin: 0 0 6px; font-family: var(--font-brush); font-weight: 400; font-size: 36px; line-height: 1.25; letter-spacing: 3px; color: var(--ink); }
+.paper p { margin: 0 0 14px; font-size: 16px; line-height: 1.85; }
+.paper .lead { font-size: 14px; line-height: 1.7; color: var(--ink-dim); }
+.paper .fine { margin: 16px 0 0; font-size: 12px; line-height: 1.7; color: var(--ink-dim); }
+.paper a { color: var(--seal); }
+.paper-close {
+  position: sticky; top: -18px; float: right; margin: -14px -20px 0 0; width: 34px; height: 34px; cursor: pointer; z-index: 1;
+  background: none; border: none; font-size: 24px; line-height: 1; color: var(--ink-dim);
+}
+.paper-close:hover { color: var(--seal); }
+.ruled { background: repeating-linear-gradient(transparent 0 35px, var(--rule) 35px 36px) local; }
+#wish {
+  display: block; width: 100%; height: 180px; padding: 0 4px; resize: none; border: none; border-top: 1px solid var(--rule); outline: none;
+  font-family: var(--font-kai); font-size: 20px; line-height: 36px; color: var(--ink); background-color: transparent;
+}
+#wish::placeholder { color: rgba(117, 97, 76, .6); }
+#wish:focus { border-top-color: var(--seal); }
+.choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 18px 0 6px; padding: 0; border: none; font-family: var(--font-kai); font-size: 17px; }
+.choose legend { float: left; margin-right: 4px; padding: 0; font-family: var(--font-serif); font-size: 14px; color: var(--ink-dim); }
+.choose label { cursor: pointer; }
+.choose input { position: absolute; opacity: 0; pointer-events: none; }
+.choose span { display: block; padding: 2px 0; border-bottom: 2px solid transparent; color: var(--ink-dim); }
+.choose span:hover { color: var(--ink); }
+.choose input:checked + span { color: var(--seal); border-bottom-color: var(--seal); }
+.choose input:focus-visible + span { outline: 1px solid var(--seal); outline-offset: 3px; }
+.paper-error { min-height: 1.4em; margin: 8px 0 !important; font-size: 14px !important; color: var(--seal); }
+.paper-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 14px; }
+.paper-actions small { font-size: 13px; color: var(--ink-dim); }
+.seal-btn {
+  padding: 8px 26px; cursor: pointer; border: none; border-radius: 3px; background: var(--seal); color: #f8efdb;
+  font-family: var(--font-kai); font-size: 18px; letter-spacing: 4px; text-indent: 4px;
+}
+.seal-btn:hover { background: #8a1d17; }
+.seal-btn:disabled { background: #c9b9a0; cursor: default; }
+.ink-btn { padding: 4px 0; cursor: pointer; background: none; border: none; border-bottom: 1px solid var(--rule); font-family: var(--font-kai); font-size: 16px; color: var(--ink); }
+.ink-btn:hover { color: var(--seal); border-bottom-color: var(--seal); }
+.paper button:focus-visible, .paper summary:focus-visible { outline: 1px solid var(--seal); outline-offset: 3px; }
+#pg-note:empty { display: none; }
+#pg-note { font-family: var(--font-kai); font-size: 18px; margin: 14px 0; padding-left: 16px; border-left: 2px solid var(--seal); }
+#pg-tips { margin: 18px 0; font-size: 15px; line-height: 1.8; }
+#pg-tips dt { font-family: var(--font-kai); font-size: 17px; color: var(--seal); }
+#pg-tips dd { margin: 0 0 10px; }
+.paper summary { padding: 6px 0; cursor: pointer; font-family: var(--font-kai); font-size: 16px; color: var(--ink-dim); }
+#pg-wish-text { white-space: pre-wrap; font-family: var(--font-kai); }
+#key-form > label:first-child { display: block; font-size: 14px; color: var(--ink-dim); }
+#key-input { width: 100%; padding: 8px 2px; font-size: 16px; color: var(--ink); background: none; border: none; border-bottom: 1px solid var(--ink-dim); outline: none; }
+#key-input:focus { border-bottom-color: var(--seal); }
+.remember { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 14px; }
+.remember input { accent-color: var(--seal); }
+
+/* ---------- 简谱 ---------- */
+.sheet { line-height: 1; font-family: "Times New Roman", var(--font-serif); font-size: 19px; color: var(--ink); }
+#draft-sheet { height: 252px; overflow-y: auto; border-top: 1px solid var(--rule); background: none; padding: 6px 0; }
+#pg-sheet { padding: 8px 0 4px; }
+.jp-bar { display: inline-flex; align-items: flex-end; gap: 6px; padding: 16px 9px 0 2px; margin: 0 7px 4px 0; vertical-align: bottom; border-right: 1px solid var(--ink-dim); }
+.jp-note { position: relative; display: inline-flex; align-items: flex-end; }
+.jp-body { --u: 0; display: inline-flex; align-items: flex-end; }
+.jp-chord { flex-direction: column; align-items: center; }
+.jp-digit { display: inline-flex; flex-direction: column; align-items: center; }
+.jp-num { height: 30px; padding: 0 1px; line-height: 20px; white-space: nowrap; background: repeating-linear-gradient(currentColor 0 1px, transparent 1px 3px) 0 20px / 100% calc(var(--u, 0) * 3px) no-repeat; }
+.jp-run .jp-num, .jp-sweep .jp-num { font-size: 15px; }
+.jp-chord .jp-digit:not(:last-child) .jp-num { height: 17px; line-height: 17px; font-size: 16px; background: none; }
+.jp-dots { display: flex; flex-direction: column; gap: 2px; justify-content: flex-end; }
+.jp-dots:last-child { height: 14px; justify-content: flex-start; margin-top: calc((var(--u, 0) - 3) * 3px); }
+.jp-chord .jp-digit:not(:last-child) .jp-dots { height: auto; margin: 0; }
+.jp-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.jp-mark { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); font-family: var(--font-kai); font-size: 11px; white-space: nowrap; color: var(--seal); }
+.jp-grace { display: inline-flex; margin: 0 -4px 14px 0; color: var(--ink-dim); }
+.jp-grace .jp-num { height: 20px; font-size: 12px; background: none; }
+.jp-grace .jp-dots:last-child { height: 8px; margin-top: -4px; }
+.jp-slur { color: var(--seal); margin: 0 -3px; }
+
+/* ---------- 提示条 ---------- */
+#toast {
+  position: fixed; left: 50%; top: 24px; z-index: 40; display: flex; align-items: center; gap: 16px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 18px;
+  font-size: 14px; line-height: 1.6; color: var(--text); background: rgba(30, 14, 10, .94); border-left: 2px solid var(--vermilion);
+  transform: translate(-50%, -140%); visibility: hidden; transition: transform .35s, visibility .35s;
+}
+#toast.show { transform: translate(-50%, 0); visibility: visible; }
+#toast .text-btn { flex: none; }
+
+@media (max-width: 1100px) { #guide { width: 240px; } }
+@media (max-width: 900px) {
+  #guide { left: 16px; top: 84px; }
+  #guide-body { min-height: 0; }
+}
+@media (max-width: 600px) {
+  #guide { right: 16px; width: auto; padding: 12px 14px; }
+  #guide h2 { font-size: 22px; }
+  #guide p { font-size: 14px; line-height: 1.7; }
+  dialog.paper { padding: 28px 24px 22px; }
+  .paper h2 { font-size: 29px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.paper[open] { animation: none; }
+  #guide-body, #toast { transition: none; }
+}

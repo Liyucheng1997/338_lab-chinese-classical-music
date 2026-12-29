@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>丝竹三韵 · 古筝二胡唢呐琵琶</title>
-<meta name="description" content="Three.js 三维建模的古筝、二胡、唢呐、琵琶，由物理建模合成的声音驱动演奏动画：《渔舟唱晚》《二泉映月》《百鸟朝凤》《十面埋伏》。">
+<meta name="description" content="Three.js 三维建模的古筝、二胡、唢呐、琵琶，由物理建模合成的声音驱动演奏动画：《渔舟唱晚》《二泉映月》《百鸟朝凤》《十面埋伏》，还可以写下一件事，请 Claude 作曲、演奏并逐段赏析。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23a3271f'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' fill='%23f6efe0' font-family='serif'%3E乐%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -41,7 +41,16 @@
 
 <aside id="songs">
   <h2 title="点击收起 / 展开">曲 目</h2>
+  <button id="compose-open" type="button">请 Claude 作一曲</button>
+  <div id="shelves" role="tablist" aria-label="曲库">
+    <button role="tab" data-shelf="classic">名曲</button><button role="tab" data-shelf="claude" title="Claude 写的示范曲">示范曲</button><button role="tab" data-shelf="mine">我的曲子</button>
+  </div>
   <div id="song-list"></div>
+  <p id="shelf-empty" hidden>还没有曲子。写一件今天的事，请 Claude 为它作一曲。</p>
+  <div id="shelf-tools" hidden>
+    <button id="backup" class="mini">备份</button><button id="restore" class="mini">恢复</button><button id="open-key" class="mini">密钥</button>
+    <input id="restore-file" type="file" accept=".json,application/json" hidden>
+  </div>
   <div class="row">
     <label for="tuning">律制</label>
     <select id="tuning" title="改变后重新合成当前曲目">
@@ -62,6 +71,16 @@
   </div>
 </aside>
 
+<section id="guide" data-state="none" aria-label="赏析">
+  <div class="guide-ready">
+    <div id="guide-steps"></div>
+    <div id="guide-body" aria-live="polite"><h2 id="guide-title"></h2><p id="guide-text"></p></div>
+    <button id="guide-more" class="text-btn" type="button">节目单</button>
+  </div>
+  <div class="guide-ask-box"><button id="guide-ask" class="text-btn" type="button">请 Claude 讲讲这首</button><p>读完整份谱，写出随演奏翻页的赏析。</p></div>
+  <div class="guide-wait-box"><p id="guide-wait"></p><button id="guide-cancel" class="text-btn" type="button">取消</button></div>
+</section>
+
 <div id="hud">
   <div class="now-note"><b id="note-name">—</b><span id="note-hz"></span><em id="note-tech"></em></div>
   <canvas id="roll" aria-hidden="true"></canvas>
@@ -76,7 +95,7 @@
     <svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
   </button>
   <div class="now">
-    <div class="now-title" id="now-title">未选曲</div>
+    <button class="now-title" id="now-title" type="button" title="打开节目单">未选曲</button>
     <div class="progress" id="progress" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
       <div class="progress-fill" id="progress-fill"></div><div class="progress-marks" id="progress-marks"></div>
     </div>
@@ -84,11 +103,72 @@
   <div class="time" id="time">0:00 / 0:00</div>
   <label class="slider">音<input id="volume" type="range" min="0" max="1" step="0.01" value="0.85"></label>
   <button id="btn-cam" class="toggle on" title="演奏时自动运镜">运镜</button>
+  <button id="btn-guide" class="toggle on" title="显示赏析">赏析</button>
   <button id="btn-roll" class="toggle on" title="显示音符卷帘">卷帘</button>
   <button id="btn-quality" class="toggle on" title="画质">高画质</button>
 </footer>
 
 <div id="tooltip"></div>
+
+<dialog id="letter" class="paper" aria-labelledby="letter-title">
+  <button class="paper-close" type="button" aria-label="关闭">×</button>
+  <form id="letter-form">
+    <h2 id="letter-title">请 Claude 作一曲</h2>
+    <p id="letter-lead" class="lead"></p>
+    <textarea id="wish" class="ruled" rows="5" maxlength="2000" aria-label="想写成曲子的话"></textarea>
+    <fieldset id="letter-inst" class="choose">
+      <legend>由谁来奏</legend>
+      <label><input type="radio" name="inst" value="" checked><span>让 Claude 挑</span></label>
+      <label><input type="radio" name="inst" value="guzheng"><span>古筝</span></label>
+      <label><input type="radio" name="inst" value="erhu"><span>二胡</span></label>
+      <label><input type="radio" name="inst" value="suona"><span>唢呐</span></label>
+      <label><input type="radio" name="inst" value="pipa"><span>琵琶</span></label>
+    </fieldset>
+    <p id="letter-error" class="paper-error" role="alert"></p>
+    <div class="paper-actions"><button id="letter-go" class="seal-btn" type="submit">作曲</button><small id="letter-hint"></small></div>
+  </form>
+  <div id="letter-draft" hidden>
+    <h2 id="draft-title"></h2>
+    <p id="draft-status" class="lead" aria-live="polite"></p>
+    <div id="draft-sheet" class="sheet ruled"></div>
+    <div class="paper-actions"><button id="draft-away" class="ink-btn" type="button">先去听曲</button><button id="draft-cancel" class="ink-btn" type="button">取消</button></div>
+  </div>
+</dialog>
+
+<dialog id="programme" class="paper" aria-labelledby="pg-title">
+  <button class="paper-close" type="button" aria-label="关闭">×</button>
+  <p id="pg-kind" class="lead"></p>
+  <h2 id="pg-title"></h2>
+  <p id="pg-note"></p>
+  <p id="pg-intro"></p>
+  <dl id="pg-tips"></dl>
+  <details id="pg-wish"><summary>写下的话</summary><p id="pg-wish-text"></p></details>
+  <details id="pg-score"><summary>看谱</summary><div id="pg-sheet" class="sheet"></div></details>
+  <div class="paper-actions">
+    <button id="pg-listen" class="seal-btn" type="button">听曲</button>
+    <button id="pg-revise" class="ink-btn" type="button">改一改</button>
+    <button id="pg-redo" class="ink-btn" type="button">重写赏析</button>
+    <button id="pg-export" class="ink-btn" type="button">导出简谱</button>
+    <button id="pg-delete" class="ink-btn" type="button">删除</button>
+  </div>
+  <p id="pg-credit" class="fine"></p>
+</dialog>
+
+<dialog id="keycard" class="paper narrow" aria-labelledby="key-title">
+  <button class="paper-close" type="button" aria-label="关闭">×</button>
+  <h2 id="key-title">连接 Claude</h2>
+  <p class="lead">作曲和赏析由 Claude Opus 5.6 完成，用你自己的 API 密钥，按用量计费。</p>
+  <form id="key-form">
+    <label for="key-input">API 密钥</label>
+    <input id="key-input" type="password" autocomplete="off" spellcheck="false">
+    <label class="remember"><input id="key-remember" type="checkbox" checked> 记在这台电脑上</label>
+    <p id="key-error" class="paper-error" role="alert"></p>
+    <div class="paper-actions"><button class="seal-btn" type="submit">保存</button><button id="key-clear" class="ink-btn" type="button">清除已存的密钥</button></div>
+  </form>
+  <p class="fine">在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a> 创建密钥，建议给它设一个消费上限。密钥只存在这个浏览器里，请求直接发给 Anthropic，没有中间服务器；你写的话和谱子会随请求发送，Anthropic 会保留 30 天。公用电脑请不要勾选记住。</p>
+</dialog>
+
+<div id="toast" role="status"><span id="toast-text"></span><button id="toast-action" class="text-btn" type="button"></button><button id="toast-close" class="text-btn" type="button" aria-label="关闭提示">×</button></div>
 
 <script type="module" src="app.js"></script>
 </body>

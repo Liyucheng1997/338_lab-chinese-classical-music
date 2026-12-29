@@ -1,15 +1,19 @@
 // 自动化验证：DSP 基础、乐谱、音准、音频健康度。任何一项不达标则以非零状态退出。
-//   npm test
+//   npm test        node tools/test-all.js yuzhou,claude-pipa   只查这几首（可分几份同时跑）
 import { DelayLine } from '../src/dsp/core.js';
 import { Tuning } from '../src/dsp/tuning.js';
 import { Guzheng, GUZHENG_MIDI } from '../src/dsp/guzheng.js';
 import { Pipa, PIPA_OPEN } from '../src/dsp/pipa.js';
 import { compileJianpu } from '../src/score/jianpu.js';
 import { renderPiece } from '../src/render.js';
-import { PIECES } from '../src/pieces.js';
+import { PIECES as CLASSICS } from '../src/pieces.js';
+import { ORIGINALS } from '../src/score/originals.js';
+import { toPiece } from '../src/score/work.js';
 import { detectPitch, peak, rms, clickScan } from '../src/analysis/analysis.js';
 import { verifyMonophonic } from '../src/analysis/verify.js';
 
+const only = process.argv[2]?.split(',');
+const PIECES = [...CLASSICS, ...ORIGINALS.map((o) => toPiece(o.raw, { id: o.id }))].filter((p) => !only || only.includes(p.id)); // Claude 的示范曲同样要过音准与健康度
 let failed = 0, passed = 0;
 const ok = (name, cond, detail = '') => {
   if (cond) { passed++; console.log(`  ✓ ${name} ${detail}`); }
